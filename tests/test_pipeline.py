@@ -81,6 +81,22 @@ def test_convert_formats():
     assert convert(ann, "label_studio")["predictions"][0]["result"][0]["value"]["labels"] == ["MARITAL_STATUS"]
 
 
+def test_display_names_and_label_styles():
+    text = "She is single and has type 2 diabetes."
+    llm = fake_llm(
+        [
+            {"text": "single", "label": "Marital Status", "context": "She is single and"},
+            {"text": "type 2 diabetes", "label": "medical condition", "context": "has type 2 diabetes."},
+        ]
+    )
+    ann = annotate(text, load_profile("pii_general"), llm)
+    assert [e.label for e in ann.entities] == ["MARITAL_STATUS", "MEDICAL_CONDITION"]
+    assert "single\tB-MARITAL_STATUS" in to_conll(ann)
+    assert "single\tB-Marital Status" in to_conll(ann, "display")
+    assert convert(ann, "spacy", "display")["entities"][1][2] == "Medical Condition"
+    assert load_profile("pii_general").subset(["Date of Birth", "ssn"]).labels[0].name == "DATE_OF_BIRTH"
+
+
 def test_chunking_offsets():
     text = "Aaa bbb. " * 10 + "She is single."
     chunks = chunk_text(text, 30)
@@ -99,9 +115,14 @@ def test_api():
         r = client.post("/annotate", json={"text": "She is single.", "format": "spacy"})
         assert r.status_code == 200
         body = r.json()
-        assert body["converted"]["entities"] == [[7, 13, "MARITAL_STATUS"]]
+        assert body["converted"]["entities"] == [[7, 13, "Marital Status"]]
+        assert body["entities"][0]["label"] == "Marital Status"
+        assert body["annotation"]["entities"][0]["label"] == "MARITAL_STATUS"
         r2 = client.post("/convert", json={"annotation": body["annotation"], "format": "json_spans"})
-        assert r2.json()["result"]["entities"][0]["label"] == "MARITAL_STATUS"
+        assert r2.json()["result"]["entities"][0]["label"] == "Marital Status"
+        r3 = client.post("/annotate", json={"text": "She is single.", "label_style": "display"})
+        assert "single\tB-Marital Status" in r3.json()["conll"]
+        assert client.post("/annotate", json={"text": "x", "label_style": "bad"}).status_code == 422
         assert client.post("/annotate", json={"text": "x", "profile": "nope"}).status_code == 404
         assert client.post("/annotate", json={"text": "x", "labels": ["BAD"]}).status_code == 422
     finally:

@@ -25,8 +25,22 @@ from .config import get_settings
 DEFAULT_DIR = Path(__file__).parent / "profiles"
 
 
+_ACRONYMS = {"KSA", "EG", "EU", "US", "UK", "SSN", "CVV", "IMEI", "IBAN", "ID", "VAT", "ORG"}
+
+
+def default_display_name(label_id: str) -> str:
+    words = label_id.replace("_", " ").split()
+    return " ".join(w if w in _ACRONYMS else w.capitalize() if w != "OF" else "of" for w in words)
+
+
+def normalize_label(value: str) -> str:
+    """Case/space/hyphen-insensitive key: 'Medical Condition' -> 'MEDICAL_CONDITION'."""
+    return "_".join(value.replace("-", " ").replace("_", " ").upper().split())
+
+
 class LabelDef(BaseModel):
-    name: str
+    name: str  # internal ID, used in BIO tags (e.g. MEDICAL_CONDITION)
+    display_name: str | None = None  # human readable (e.g. "Medical Condition")
     description: str
     description_ar: str | None = None
     examples: list[str] = Field(default_factory=list)
@@ -39,12 +53,32 @@ class Profile(BaseModel):
     priority: list[str] = Field(default_factory=list)
     labels: list[LabelDef]
 
+    def model_post_init(self, _ctx) -> None:
+        for lab in self.labels:
+            if not lab.display_name:
+                lab.display_name = default_display_name(lab.name)
+
+    def label_lookup(self) -> dict[str, str]:
+        """Normalized id/display name -> label ID."""
+        out: dict[str, str] = {}
+        for lab in self.labels:
+            out[normalize_label(lab.name)] = lab.name
+            out[normalize_label(lab.display_name or lab.name)] = lab.name
+        return out
+
+    def resolve_label(self, value: str) -> str | None:
+        """Accept an ID or a display name (any case); return the label ID or None."""
+        return self.label_lookup().get(normalize_label(value))
+
+    def display_names(self) -> dict[str, str]:
+        return {lab.name: lab.display_name or lab.name for lab in self.labels}
+
     def subset(self, names: list[str]) -> "Profile":
-        wanted = {n.upper() for n in names}
-        known = {label.name for label in self.labels}
-        unknown = wanted - known
+        resolved = {n: self.resolve_label(n) for n in names}
+        unknown = sorted(n for n, r in resolved.items() if r is None)
         if unknown:
-            raise ValueError(f"Unknown labels for profile '{self.name}': {sorted(unknown)}")
+            raise ValueError(f"Unknown labels for profile '{self.name}': {unknown}")
+        wanted = set(resolved.values())
         return self.model_copy(update={"labels": [l for l in self.labels if l.name in wanted]})
 
     def rank(self, label: str) -> int:

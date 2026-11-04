@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from .models import Candidate, Entity
-from .profile_loader import Profile
+from .profile_loader import Profile, normalize_label
 
 
 def _find_all(hay: str, needle: str, bounded: bool = True) -> list[int]:
@@ -67,14 +67,15 @@ def locate(text: str, cand: Candidate) -> list[tuple[int, int]]:
 
 
 def align(text: str, candidates: list[Candidate], profile: Profile) -> list[Entity]:
-    valid = {lab.name for lab in profile.labels}
+    lookup = profile.label_lookup()
     out: dict[tuple[int, int, str], Entity] = {}
     for cand in candidates:
-        if cand.label not in valid:
+        label = lookup.get(normalize_label(cand.label))  # accepts ID or display name
+        if label is None:
             continue
         for s, e in locate(text, cand):
-            key = (s, e, cand.label)
-            ent = Entity(start=s, end=e, label=cand.label, text=text[s:e], confidence=cand.confidence)
+            key = (s, e, label)
+            ent = Entity(start=s, end=e, label=label, text=text[s:e], confidence=cand.confidence)
             if key not in out or out[key].confidence < ent.confidence:
                 out[key] = ent
     return sorted(out.values(), key=lambda x: (x.start, x.end))

@@ -52,5 +52,9 @@ def annotate(
     entities = resolve_overlaps(entities, profile)
     tokens = bio_tag(text, entities)
     return Annotation(
-        text=text, profile=profile.name, tokens=tokens, entities=tokens_to_entities(text, tokens)
+        text=text,
+        profile=profile.name,
+        tokens=tokens,
+        entities=tokens_to_entities(text, tokens),
+        label_names=profile.display_names(),
     )

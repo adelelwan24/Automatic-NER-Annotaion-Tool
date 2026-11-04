@@ -20,6 +20,13 @@ pytest
   (converters read the BIO tags, so edited tags are respected).
 - `GET /profiles`, `GET /profiles?name=legal`, `GET /health`.
 
+## Label IDs and display names
+Each label has an internal ID (`name`, e.g. `MEDICAL_CONDITION`) used in BIO tags, and a
+`display_name` (e.g. `Medical Condition`). The LLM may answer with either, and `labels` in
+`/annotate` accepts either (case-insensitive). Pass `"label_style"` to `/annotate` or
+`/convert` to choose label text in the response `entities`, CoNLL and converted output. Default is `"display"`;
+use `"id"` for stable IDs. The canonical `annotation` object always keeps IDs.
+
 ## Adding a domain
 Create `app/profiles/<name>.yaml` (or set `NER_PROFILES_DIR`) with `labels` containing `name`,
 `description`, optional `description_ar`, `examples`, `negative_examples`, and an optional

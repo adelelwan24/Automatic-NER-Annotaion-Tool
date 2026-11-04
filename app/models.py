@@ -35,3 +35,5 @@ class Annotation(BaseModel):
     profile: str
     tokens: list[Token]
     entities: list[Entity] = Field(default_factory=list)
+    # label ID -> display name for every label in the profile (used by converters)
+    label_names: dict[str, str] = Field(default_factory=dict)

@@ -24,7 +24,7 @@ Rules:
 - "text" must be copied EXACTLY (same characters) from the input; do not translate or normalize.
 - "context" must be an exact substring of the input containing "text" plus a few surrounding
   words (about 3-6 on each side, fewer at boundaries). It is used to locate the right occurrence.
-- Use only the provided label names. If unsure whether something is relevant, omit it.
+- Use only the provided label IDs (the uppercase identifier before the colon). If unsure whether something is relevant, omit it.
 - Annotate each relevant occurrence separately, including repeated mentions.
 - "confidence" is a number from 0 to 1.
 - Respond with JSON only: {"entities": [{"text": "...", "label": "...", "context": "...", "confidence": 0.9}]}
@@ -34,7 +34,8 @@ Rules:
 def build_labels_block(profile: Profile) -> str:
     lines = []
     for lab in profile.labels:
-        lines.append(f"- {lab.name}: {lab.description.strip()}")
+        shown = f' ("{lab.display_name}")' if lab.display_name and lab.display_name != lab.name else ""
+        lines.append(f"- {lab.name}{shown}: {lab.description.strip()}")
         if lab.description_ar:
             lines.append(f"  (AR) {lab.description_ar.strip()}")
         if lab.examples:
@@ -79,7 +80,7 @@ def parse_response(raw: str) -> list[Candidate]:
         out.append(
             Candidate(
                 text=str(it["text"]),
-                label=str(it["label"]).upper(),
+                label=str(it["label"]).strip(),  # ID or display name; resolved in resolve.align
                 context=str(it.get("context") or ""),
                 confidence=min(max(conf, 0.0), 1.0),
             )

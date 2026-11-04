@@ -3,36 +3,44 @@ description: Legal documents and contracts
 priority: [CASE_NUMBER, STATUTE, COURT, PARTY, JUDGE, DATE, MONEY, MARITAL_STATUS]
 labels:
   - name: PARTY
+    display_name: Party
     description: Named person or company that is a party to a case or contract (plaintiff, defendant, lessor, lessee).
     description_ar: شخص أو شركة محددة طرف في قضية أو عقد (مدعي، مدعى عليه، مؤجر، مستأجر).
     examples: ["Acme Corp", "the Lessee, John Doe"]
     negative_examples: ["the parties (generic)", "third party (generic)"]
   - name: JUDGE
+    display_name: Judge
     description: Name of a judge or magistrate.
     description_ar: اسم قاضٍ.
     examples: ["Justice Roberts", "المستشار أحمد"]
   - name: COURT
+    display_name: Court
     description: Name of a court or tribunal.
     description_ar: اسم محكمة.
     examples: ["Supreme Court", "محكمة النقض"]
   - name: CASE_NUMBER
+    display_name: Case Number
     description: Case or docket identifier.
     description_ar: رقم قضية.
     examples: ["No. 12-345", "القضية رقم ١٢٣ لسنة ٢٠٢٠"]
   - name: STATUTE
+    display_name: Statute
     description: Reference to a law, article or regulation.
     description_ar: إشارة إلى قانون أو مادة أو لائحة.
     examples: ["Article 5 of the Civil Code", "المادة 12"]
     negative_examples: ["article (of clothing)"]
   - name: DATE
+    display_name: Date
     description: Date or date expression.
     description_ar: تاريخ.
     examples: ["1 January 2021"]
   - name: MONEY
+    display_name: Money
     description: Monetary amount.
     description_ar: مبلغ مالي.
     examples: ["USD 10,000"]
   - name: MARITAL_STATUS
+    display_name: Marital Status
     description: Marital status of a person named in the document. Ignore other senses of the word.
     description_ar: الحالة الاجتماعية لشخص مذكور في الوثيقة.
     examples: ["single", "married", "أعزب"]

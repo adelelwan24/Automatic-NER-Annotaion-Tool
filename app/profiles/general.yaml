@@ -3,23 +3,28 @@ description: General purpose entities (people, forms, demographics)
 priority: [PERSON, ORG, LOCATION, DATE, MARITAL_STATUS, AGE, MONEY]
 labels:
   - name: PERSON
+    display_name: Person
     description: Name of a specific person.
     description_ar: اسم شخص محدد.
     examples: ["John Smith", "محمد علي"]
     negative_examples: ["the manager", "Mr. (title alone)"]
   - name: ORG
+    display_name: Organization
     description: Name of a company, institution or organization.
     description_ar: اسم شركة أو مؤسسة أو منظمة.
     examples: ["Microsoft", "وزارة الصحة"]
   - name: LOCATION
+    display_name: Location
     description: Named geographic place (city, country, address).
     description_ar: مكان جغرافي مسمى (مدينة، دولة، عنوان).
     examples: ["Cairo", "القاهرة"]
   - name: DATE
+    display_name: Date
     description: Calendar date or date expression.
     description_ar: تاريخ أو تعبير عن تاريخ.
     examples: ["12 March 2020", "١٢ مارس ٢٠٢٠"]
   - name: MARITAL_STATUS
+    display_name: Marital Status
     description: >-
       Civil/marital status of a person (single, married, divorced, widowed).
       Only annotate when the word describes a person's marital status.
@@ -27,11 +32,13 @@ labels:
     examples: ["single", "married", "divorced", "widowed", "أعزب", "متزوج"]
     negative_examples: ["single room", "single payment", "a single mistake", "single-use", "single (music release)"]
   - name: AGE
+    display_name: Age
     description: Age of a person.
     description_ar: عمر شخص.
     examples: ["34 years old", "٣٤ سنة"]
     negative_examples: ["the 5-year plan"]
   - name: MONEY
+    display_name: Money
     description: Monetary amount with or without currency.
     description_ar: مبلغ مالي.
     examples: ["$500", "1,000 EGP"]

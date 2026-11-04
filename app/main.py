@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from .formats import FORMATS, convert, to_conll
+from .formats import FORMATS, LABEL_STYLES, convert, to_conll, to_json_spans
 from .llm import LLMExtractor
 from .models import Annotation
 from .pipeline import annotate
@@ -28,10 +28,14 @@ class AnnotateRequest(BaseModel):
     profile: str = "general"
     labels: list[str] | None = Field(default=None, description="Optional subset of profile labels")
     format: str | None = Field(default=None, description=f"Also return converted output: {list(FORMATS)}")
+    label_style: str = Field(
+        default="display", description=f"Label text in all outputs: {list(LABEL_STYLES)}"
+    )
 
 
 class AnnotateResponse(BaseModel):
-    annotation: Annotation
+    annotation: Annotation  # canonical form: BIO tags use label IDs
+    entities: list[dict[str, Any]]  # entities using the requested label_style (display names by default)
     conll: str
     converted: Any | None = None
 
@@ -39,6 +43,7 @@ class AnnotateResponse(BaseModel):
 class ConvertRequest(BaseModel):
     annotation: Annotation
     format: str
+    label_style: str = "display"
 
 
 @app.get("/health")
@@ -60,6 +65,8 @@ def profiles(name: str | None = None) -> Any:
 def annotate_endpoint(req: AnnotateRequest, extractor: LLMExtractor = Depends(get_extractor)) -> AnnotateResponse:
     if req.format is not None and req.format not in FORMATS:
         raise HTTPException(422, f"Unknown format '{req.format}'. Choose from {list(FORMATS)}")
+    if req.label_style not in LABEL_STYLES:
+        raise HTTPException(422, f"Unknown label_style '{req.label_style}'. Choose from {list(LABEL_STYLES)}")
     try:
         profile = load_profile(req.profile)
         if req.labels:
@@ -74,14 +81,15 @@ def annotate_endpoint(req: AnnotateRequest, extractor: LLMExtractor = Depends(ge
         raise HTTPException(502, str(e))
     return AnnotateResponse(
         annotation=ann,
-        conll=to_conll(ann),
-        converted=convert(ann, req.format) if req.format else None,
+        entities=to_json_spans(ann, req.label_style)["entities"],
+        conll=to_conll(ann, req.label_style),
+        converted=convert(ann, req.format, req.label_style) if req.format else None,
     )
 
 
 @app.post("/convert")
 def convert_endpoint(req: ConvertRequest) -> Any:
     try:
-        return {"format": req.format, "result": convert(req.annotation, req.format)}
+        return {"format": req.format, "result": convert(req.annotation, req.format, req.label_style)}
     except ValueError as e:
         raise HTTPException(422, str(e))

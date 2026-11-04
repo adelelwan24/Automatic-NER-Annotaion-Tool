@@ -3,34 +3,42 @@ description: Clinical notes and medical records
 priority: [DISEASE, DRUG, DOSAGE, SYMPTOM, PROCEDURE, BODY_PART, AGE, MARITAL_STATUS]
 labels:
   - name: DISEASE
+    display_name: Disease
     description: Diagnosed disease, disorder or condition.
     description_ar: مرض أو اضطراب مشخص.
     examples: ["type 2 diabetes", "السكري"]
   - name: SYMPTOM
+    display_name: Symptom
     description: Symptom or complaint reported by or observed in the patient.
     description_ar: عرض أو شكوى.
     examples: ["chest pain", "صداع"]
   - name: DRUG
+    display_name: Drug
     description: Medication or drug name.
     description_ar: اسم دواء.
     examples: ["metformin", "باراسيتامول"]
   - name: DOSAGE
+    display_name: Dosage
     description: Dose, frequency or duration of a drug.
     description_ar: جرعة أو عدد مرات أو مدة.
     examples: ["500 mg twice daily"]
   - name: PROCEDURE
+    display_name: Procedure
     description: Medical test, surgery or procedure.
     description_ar: فحص أو عملية أو إجراء طبي.
     examples: ["MRI", "appendectomy"]
   - name: BODY_PART
+    display_name: Body Part
     description: Anatomical part of the body.
     description_ar: عضو من الجسم.
     examples: ["left knee"]
   - name: AGE
+    display_name: Age
     description: Age of the patient.
     description_ar: عمر المريض.
     examples: ["45-year-old", "٤٥ سنة"]
   - name: MARITAL_STATUS
+    display_name: Marital Status
     description: Marital status of the patient. Ignore other senses of the word.
     description_ar: الحالة الاجتماعية للمريض.
     examples: ["single", "married", "widowed", "أعزب", "متزوج"]

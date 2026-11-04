@@ -1,0 +1,164 @@
+name: pii_identifiers
+description: Financial and government identifiers (cards, bank accounts, national IDs, tax numbers, phones, IMEI) for US, UK, EU, KSA and Egypt
+priority:
+  - KSA_NATIONAL_ID
+  - EG_NATIONAL_ID
+  - KSA_VAT_NUMBER
+  - KSA_TAX_NUMBER
+  - KSA_DRIVING_LICENSE_NUMBER
+  - KSA_BANK_ACCOUNT_NUMBER
+  - EG_IBAN
+  - INTERNATIONAL_BANK_ACCOUNT_NUMBER
+  - US_BANK_ACCOUNT_NUMBER
+  - BANK_CARD_NUMBER
+  - IMEI
+  - KSA_PASSPORT_NUMBER
+  - EG_PASSPORT_NUMBER
+  - PASSPORT_NUMBER
+  - KSA_PHONE_NUMBER
+  - EG_PHONE_NUMBER
+  - US_PHONE_NUMBER
+  - UK_PHONE_NUMBER
+  - KSA_POSTAL_CODE
+  - SSN
+  - EU_NATIONAL_ID
+  - TAX_NUMBER
+  - EMAIL
+labels:
+  - name: BANK_CARD_NUMBER
+    display_name: Bank Card Number
+    description: Credit/debit card number (PAN), 13-19 digits, possibly grouped by spaces or dashes.
+    description_ar: رقم بطاقة ائتمان أو خصم (13-19 رقماً).
+    examples: ["4111 1111 1111 1111", "5500-0000-0000-0004"]
+    negative_examples: ["IMEI (15 digits, device)", "phone numbers", "bank account numbers", "CVV"]
+  - name: EMAIL
+    display_name: Email
+    description: Email address.
+    description_ar: عنوان بريد إلكتروني.
+    examples: ["name@example.com"]
+  - name: US_BANK_ACCOUNT_NUMBER
+    display_name: US Bank Account Number
+    description: US bank account number (4-17 digits) or ABA routing number (9 digits) when clearly a US bank account context.
+    description_ar: رقم حساب بنكي أمريكي أو رقم التوجيه.
+    examples: ["000123456789", "routing 021000021"]
+    negative_examples: ["IBAN values", "card numbers", "SSN"]
+  - name: INTERNATIONAL_BANK_ACCOUNT_NUMBER
+    display_name: International Bank Account Number
+    description: IBAN (2-letter country code, 2 check digits, up to 30 alphanumerics, 15-34 chars) for any country except those with a dedicated label (KSA, Egypt).
+    description_ar: رقم آيبان دولي (غير السعودي والمصري).
+    examples: ["GB82 WEST 1234 5698 7654 32", "DE89370400440532013000"]
+    negative_examples: ["SA... IBANs (use KSA_BANK_ACCOUNT_NUMBER)", "EG... IBANs (use EG_IBAN)"]
+  - name: EU_NATIONAL_ID
+    display_name: EU National ID
+    description: National identity number issued by an EU member state (e.g. DNI/NIE, Codice Fiscale, Personalausweis, PESEL, BSN).
+    description_ar: رقم هوية وطنية صادرة من دولة في الاتحاد الأوروبي.
+    examples: ["12345678Z", "RSSMRA85T10A562S", "L01X00T47"]
+    negative_examples: ["passport numbers", "tax/VAT numbers", "KSA or EG national IDs"]
+  - name: TAX_NUMBER
+    display_name: Tax Number
+    description: Generic tax identification number (TIN, VAT, EIN, UTR) not belonging to KSA.
+    description_ar: رقم تعريف ضريبي عام (غير السعودي).
+    examples: ["12-3456789", "GB123456789", "DE123456789"]
+    negative_examples: ["KSA tax/VAT numbers", "SSN"]
+  - name: PASSPORT_NUMBER
+    display_name: Passport Number
+    description: Passport number of a non-KSA, non-Egyptian passport (typically 6-9 alphanumerics).
+    description_ar: رقم جواز سفر (غير سعودي وغير مصري).
+    examples: ["X12345678", "123456789"]
+    negative_examples: ["KSA passports", "EG passports", "the word 'passport'"]
+  - name: SSN
+    display_name: SSN
+    description: US Social Security Number (9 digits, NNN-NN-NNNN).
+    description_ar: رقم الضمان الاجتماعي الأمريكي.
+    examples: ["123-45-6789"]
+    negative_examples: ["phone numbers", "ZIP codes", "other national IDs"]
+  - name: KSA_BANK_ACCOUNT_NUMBER
+    display_name: KSA Bank Account Number
+    description: Saudi IBAN (SA + 2 check digits + 20 chars, 24 characters total) or Saudi bank account number.
+    description_ar: رقم آيبان سعودي (يبدأ بـ SA وطوله 24) أو رقم حساب بنكي سعودي.
+    examples: ["SA03 8000 0000 6080 1016 7519", "SA0380000000608010167519"]
+    negative_examples: ["non-SA IBANs"]
+  - name: KSA_NATIONAL_ID
+    display_name: KSA National ID
+    description: Saudi national ID or Iqama (resident ID) - 10 digits starting with 1 (citizen) or 2 (resident).
+    description_ar: رقم الهوية الوطنية أو الإقامة السعودية (10 أرقام تبدأ بـ 1 أو 2).
+    examples: ["1012345678", "2123456789", "١٠١٢٣٤٥٦٧٨"]
+    negative_examples: ["phone numbers", "driving license numbers", "EG national IDs (14 digits)"]
+  - name: KSA_DRIVING_LICENSE_NUMBER
+    display_name: KSA Driving License Number
+    description: Saudi driving license number (10 digits), identified by driving-license context.
+    description_ar: رقم رخصة قيادة سعودية (10 أرقام) بحسب السياق.
+    examples: ["driving license 1098765432", "رقم الرخصة 1098765432"]
+    negative_examples: ["national ID numbers without license context"]
+  - name: KSA_PASSPORT_NUMBER
+    display_name: KSA Passport Number
+    description: Saudi passport number (letter followed by 7-8 digits), in a Saudi passport context.
+    description_ar: رقم جواز سفر سعودي.
+    examples: ["P1234567", "ب1234567"]
+    negative_examples: ["non-Saudi passports"]
+  - name: KSA_POSTAL_CODE
+    display_name: KSA Postal Code
+    description: Saudi postal code (5 digits), optionally with 4-digit additional number.
+    description_ar: الرمز البريدي السعودي (5 أرقام).
+    examples: ["12271", "11564-2345"]
+    negative_examples: ["any 5-digit number outside an address context", "US ZIP codes"]
+  - name: KSA_PHONE_NUMBER
+    display_name: KSA Phone Number
+    description: Saudi phone number (+966 or 05xxxxxxxx mobile; 01x landline).
+    description_ar: رقم هاتف سعودي.
+    examples: ["+966 50 123 4567", "0501234567", "٠٥٠١٢٣٤٥٦٧"]
+    negative_examples: ["Egyptian, US or UK numbers"]
+  - name: KSA_TAX_NUMBER
+    display_name: KSA Tax Number
+    description: Saudi Tax Identification Number (TIN) issued by ZATCA, 10 digits, in tax context and not labeled VAT.
+    description_ar: الرقم الضريبي السعودي (هيئة الزكاة والضريبة) غير رقم ضريبة القيمة المضافة.
+    examples: ["tax number 1234567890", "الرقم الضريبي 1234567890"]
+    negative_examples: ["VAT registration numbers (15 digits)"]
+  - name: KSA_VAT_NUMBER
+    display_name: KSA VAT Number
+    description: Saudi VAT registration number, 15 digits starting and ending with 3.
+    description_ar: رقم التسجيل في ضريبة القيمة المضافة السعودي (15 رقماً يبدأ وينتهي بـ 3).
+    examples: ["300012345600003", "٣٠٠٠١٢٣٤٥٦٠٠٠٠٣"]
+    negative_examples: ["IMEI (15 digits, device context)", "card numbers"]
+  - name: EG_NATIONAL_ID
+    display_name: EG National ID
+    description: Egyptian national ID, 14 digits (century digit 2 or 3, birth date, governorate code).
+    description_ar: الرقم القومي المصري (14 رقماً).
+    examples: ["29001011234567", "٢٩٠٠١٠١١٢٣٤٥٦٧"]
+    negative_examples: ["phone numbers", "card numbers"]
+  - name: EG_PASSPORT_NUMBER
+    display_name: EG Passport Number
+    description: Egyptian passport number (letter followed by 8 digits).
+    description_ar: رقم جواز سفر مصري.
+    examples: ["A12345678"]
+    negative_examples: ["non-Egyptian passports"]
+  - name: EG_IBAN
+    display_name: EG IBAN
+    description: Egyptian IBAN (EG + 2 check digits + 25 digits, 29 characters total).
+    description_ar: رقم آيبان مصري (يبدأ بـ EG وطوله 29).
+    examples: ["EG38 0019 0005 0000 0000 2631 8000 2", "EG380019000500000000263180002"]
+    negative_examples: ["non-EG IBANs"]
+  - name: IMEI
+    display_name: IMEI
+    description: Mobile device IMEI (15 digits, or 14 digits plus check), usually near the word IMEI or a device description.
+    description_ar: رقم IMEI للجهاز المحمول (15 رقماً).
+    examples: ["490154203237518", "35-209900-176148-1"]
+    negative_examples: ["card numbers", "KSA VAT numbers", "phone numbers"]
+  - name: US_PHONE_NUMBER
+    display_name: US Phone Number
+    description: US/Canada phone number (+1 or 10 digits, NANP format).
+    description_ar: رقم هاتف أمريكي.
+    examples: ["+1 (415) 555-2671", "415-555-2671"]
+    negative_examples: ["SSN", "non-US numbers"]
+  - name: UK_PHONE_NUMBER
+    display_name: UK Phone Number
+    description: UK phone number (+44 or leading 0, e.g. 07xxx mobile, 020 London).
+    description_ar: رقم هاتف بريطاني.
+    examples: ["+44 7700 900123", "020 7946 0958"]
+    negative_examples: ["non-UK numbers"]
+  - name: EG_PHONE_NUMBER
+    display_name: EG Phone Number
+    description: Egyptian phone number (+20 or leading 0; mobile 010/011/012/015 + 8 digits).
+    description_ar: رقم هاتف مصري.
+    examples: ["+20 100 123 4567", "01001234567", "٠١٠٠١٢٣٤٥٦٧"]
+    negative_examples: ["14-digit national IDs", "non-Egyptian numbers"]

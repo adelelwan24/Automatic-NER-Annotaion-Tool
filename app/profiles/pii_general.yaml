@@ -1,0 +1,97 @@
+name: pii_general
+description: General PII and medical/HR entities (people, dates, contact details, health, job)
+priority: [SSN, PASSPORT_NUMBER, CVV, EMAIL, PHONE_NUMBER, DATE_OF_BIRTH, AGE, MARITAL_STATUS, MEDICAL_CONDITION, TREATMENT, JOB_POSITION, ADDRESS, ORGANIZATION, PERSON, DATE]
+labels:
+  - name: PERSON
+    display_name: Person
+    description: Name of a specific individual (full or partial). Not job titles, pronouns, or generic roles.
+    description_ar: اسم شخص محدد (كامل أو جزئي). ليس المسمى الوظيفي أو الضمائر أو الأدوار العامة.
+    examples: ["John Smith", "Dr. Sara Ahmed", "محمد علي"]
+    negative_examples: ["the patient", "the manager", "he", "Mr. (title alone)"]
+  - name: ORGANIZATION
+    display_name: Organization
+    description: Name of a company, hospital, university, government body or other institution.
+    description_ar: اسم شركة أو مستشفى أو جامعة أو جهة حكومية أو مؤسسة.
+    examples: ["Microsoft", "Mayo Clinic", "وزارة الصحة"]
+    negative_examples: ["the company", "the hospital", "a bank"]
+  - name: DATE
+    display_name: Date
+    description: >-
+      Calendar date or date expression that is NOT a person's date of birth
+      (appointments, events, admission, issue dates).
+    description_ar: تاريخ أو تعبير عن تاريخ غير تاريخ ميلاد شخص (مواعيد، أحداث، تواريخ إصدار).
+    examples: ["12 March 2020", "next Monday", "٢٠٢٠/٠٣/١٢"]
+    negative_examples: ["date of birth values", "year as part of an ID number", "a 5-year plan"]
+  - name: DATE_OF_BIRTH
+    display_name: Date of Birth
+    description: A person's date of birth, usually introduced by "born", "DOB", "date of birth" or equivalent. Annotate the date only.
+    description_ar: تاريخ ميلاد شخص، غالباً بعد كلمات مثل "مولود" أو "تاريخ الميلاد". حدد التاريخ فقط.
+    examples: ["14/05/1988", "May 14, 1988", "١٩٨٨/٠٥/١٤"]
+    negative_examples: ["admission date", "the label 'DOB' itself"]
+  - name: AGE
+    display_name: Age
+    description: Stated age of a person.
+    description_ar: عمر شخص.
+    examples: ["45-year-old", "34 years old", "٤٥ سنة"]
+    negative_examples: ["a 5-year plan", "2 years of experience", "the building is 30 years old"]
+  - name: MARITAL_STATUS
+    display_name: Marital Status
+    description: >-
+      Civil/marital status of a person (single, married, divorced, widowed, separated).
+      Annotate only when the word describes a person's marital status.
+    description_ar: الحالة الاجتماعية لشخص (أعزب، متزوج، مطلق، أرمل).
+    examples: ["single", "married", "divorced", "widowed", "أعزب", "متزوجة"]
+    negative_examples: ["single room", "single dose", "a single payment", "single-use", "single (music release)"]
+  - name: MEDICAL_CONDITION
+    display_name: Medical Condition
+    description: Disease, disorder, diagnosis, injury or symptom of a person.
+    description_ar: مرض أو اضطراب أو تشخيص أو إصابة أو عرض.
+    examples: ["type 2 diabetes", "hypertension", "chest pain", "السكري", "ضغط الدم"]
+    negative_examples: ["health (general word)", "hospital", "pain point (business)"]
+  - name: TREATMENT
+    display_name: Treatment
+    description: Medication, therapy, surgery, procedure or other treatment given or prescribed.
+    description_ar: دواء أو علاج أو عملية جراحية أو إجراء طبي.
+    examples: ["metformin 500 mg", "chemotherapy", "appendectomy", "physiotherapy", "باراسيتامول"]
+    negative_examples: ["treatment of data (non-medical)", "unfair treatment"]
+  - name: JOB_POSITION
+    display_name: Job Position
+    description: Job title or occupation of a person.
+    description_ar: المسمى الوظيفي أو المهنة.
+    examples: ["software engineer", "Chief Financial Officer", "nurse", "مهندس برمجيات"]
+    negative_examples: ["position of an object", "stock position", "the board (group)"]
+  - name: PHONE_NUMBER
+    display_name: Phone Number
+    description: Telephone or mobile number in any country format.
+    description_ar: رقم هاتف أو جوال بأي صيغة.
+    examples: ["+1 (555) 123-4567", "0100 123 4567", "+966 50 123 4567"]
+    negative_examples: ["SSN", "account numbers", "dates", "ID numbers"]
+  - name: EMAIL
+    display_name: Email
+    description: Email address.
+    description_ar: عنوان بريد إلكتروني.
+    examples: ["john.smith@example.com"]
+  - name: ADDRESS
+    display_name: Address
+    description: Physical or postal address (street, building, city, postal code) as one span.
+    description_ar: عنوان فعلي أو بريدي (شارع، مبنى، مدينة، رمز بريدي).
+    examples: ["221B Baker Street, London NW1 6XE", "شارع التحرير، القاهرة"]
+    negative_examples: ["email address", "IP address", "web address (URL)"]
+  - name: SSN
+    display_name: SSN
+    description: US Social Security Number (9 digits, often NNN-NN-NNNN).
+    description_ar: رقم الضمان الاجتماعي الأمريكي (9 أرقام).
+    examples: ["123-45-6789"]
+    negative_examples: ["phone numbers", "national IDs of other countries", "ZIP codes"]
+  - name: PASSPORT_NUMBER
+    display_name: Passport Number
+    description: Passport document number (typically 6-9 alphanumeric characters).
+    description_ar: رقم جواز سفر.
+    examples: ["X12345678", "A1234567"]
+    negative_examples: ["the word 'passport'", "visa numbers"]
+  - name: CVV
+    display_name: CVV
+    description: Payment card verification code (3-4 digits), usually labeled CVV/CVC/CSC.
+    description_ar: رمز التحقق من البطاقة (3-4 أرقام).
+    examples: ["123", "4567"]
+    negative_examples: ["any 3-4 digit number not tied to a payment card", "card number"]
