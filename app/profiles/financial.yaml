@@ -1,0 +1,37 @@
+name: financial
+description: Banking, finance and accounting documents
+priority: [ACCOUNT_NUMBER, TICKER, ORG, MONEY, PERCENT, CURRENCY, DATE, MARITAL_STATUS]
+labels:
+  - name: ORG
+    description: Company, bank or financial institution name.
+    description_ar: اسم شركة أو بنك أو مؤسسة مالية.
+    examples: ["JPMorgan Chase", "البنك الأهلي"]
+  - name: MONEY
+    description: Monetary amount, including currency when attached.
+    description_ar: مبلغ مالي.
+    examples: ["$2.5 million", "٥٠٠ جنيه"]
+  - name: CURRENCY
+    description: Currency name or code used on its own.
+    description_ar: اسم عملة.
+    examples: ["USD", "الدولار"]
+  - name: PERCENT
+    description: Percentage or rate.
+    description_ar: نسبة مئوية.
+    examples: ["3.5%", "٣٪"]
+  - name: TICKER
+    description: Stock ticker symbol.
+    description_ar: رمز سهم.
+    examples: ["AAPL"]
+  - name: ACCOUNT_NUMBER
+    description: Bank account, IBAN or card number.
+    description_ar: رقم حساب أو آيبان.
+    examples: ["GB82WEST12345698765432"]
+  - name: DATE
+    description: Date or fiscal period.
+    description_ar: تاريخ أو فترة مالية.
+    examples: ["Q3 2023"]
+  - name: MARITAL_STATUS
+    description: Marital status of a customer or applicant. Ignore other senses of the word.
+    description_ar: الحالة الاجتماعية للعميل.
+    examples: ["single", "married", "أعزب"]
+    negative_examples: ["single payment", "single-premium", "single currency", "single entry"]
