@@ -1,6 +1,9 @@
 """Run sample texts through the real LLM and print entities. Usage: python -m scripts.try_examples"""
+from app.logging_config import setup_logging
 from app.pipeline import annotate
 from app.profile_loader import load_profile
+
+setup_logging()  # level from NER_LOG_LEVEL, e.g. NER_LOG_LEVEL=DEBUG python -m scripts.try_examples
 
 EXAMPLES = [
     ("pii_general", "Sarah Johnson, a 34-year-old single software engineer at Google, was admitted on 12 March 2024 with type 2 diabetes and started metformin 500 mg."),

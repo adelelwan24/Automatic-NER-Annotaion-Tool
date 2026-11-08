@@ -1,10 +1,15 @@
 """Map LLM candidates to exact character offsets and resolve overlaps/conflicts."""
 from __future__ import annotations
 
+import logging
 import re
+from collections import Counter
 
+from .logging_config import fmt_text
 from .models import Candidate, Entity
 from .profile_loader import Profile, normalize_label
+
+log = logging.getLogger("ner.resolve")
 
 
 def _find_all(hay: str, needle: str, bounded: bool = True) -> list[int]:
@@ -29,11 +34,12 @@ def _loose_find(hay: str, needle: str) -> list[tuple[int, int]]:
     return [(m.start(), m.end()) for m in re.finditer(pattern, hay, re.IGNORECASE)]
 
 
-def locate(text: str, cand: Candidate) -> list[tuple[int, int]]:
+def locate_ex(text: str, cand: Candidate) -> tuple[list[tuple[int, int]], str]:
     """Find the span(s) of the candidate in text, using its context to pick the right occurrence.
 
-    Ambiguous candidates (context missing/not found and text occurs several times) are dropped,
-    because the occurrence the LLM meant cannot be determined.
+    Returns ``(spans, how)`` where ``how`` is ``context`` / ``unique_text`` for a match, or
+    ``not_in_text`` (hallucinated or altered text) / ``ambiguous`` (text occurs several times and the
+    context does not pin one down) when the candidate is dropped.
     """
     spans: list[tuple[int, int]] = []
     ctx = cand.context.strip()
@@ -53,32 +59,57 @@ def locate(text: str, cand: Candidate) -> list[tuple[int, int]]:
                 if loose:
                     spans.append((cs + loose[0][0], cs + loose[0][1]))
         if spans:
-            return sorted(set(spans))
+            return sorted(set(spans)), "context"
 
     # Fallback: unique exact (word-bounded) occurrence only.
     idxs = _find_all(text, cand.text)
     if len(idxs) == 1:
-        return [(idxs[0], idxs[0] + len(cand.text))]
-    if not idxs:
-        loose = _loose_find(text, cand.text)
-        if len(loose) == 1:
-            return loose
-    return []
+        return [(idxs[0], idxs[0] + len(cand.text))], "unique_text"
+    if len(idxs) > 1:
+        return [], "ambiguous"
+    loose = _loose_find(text, cand.text)
+    if len(loose) == 1:
+        return loose, "unique_text"
+    return [], "ambiguous" if loose else "not_in_text"
+
+
+def locate(text: str, cand: Candidate) -> list[tuple[int, int]]:
+    return locate_ex(text, cand)[0]
 
 
 def align(text: str, candidates: list[Candidate], profile: Profile) -> list[Entity]:
     lookup = profile.label_lookup()
     out: dict[tuple[int, int, str], Entity] = {}
+    stats: Counter = Counter()
     for cand in candidates:
         label = lookup.get(normalize_label(cand.label))  # accepts ID or display name
         if label is None:
+            stats["unknown_label"] += 1
+            log.debug("DROP unknown_label: label=%r text=%s", cand.label, fmt_text(cand.text, 80))
             continue
-        for s, e in locate(text, cand):
+        spans, how = locate_ex(text, cand)
+        if not spans:
+            stats[how] += 1
+            log.debug("DROP %s: label=%s text=%s context=%s", how, label, fmt_text(cand.text, 80),
+                      fmt_text(cand.context, 120))
+            continue
+        for s, e in spans:
             key = (s, e, label)
             ent = Entity(start=s, end=e, label=label, text=text[s:e], confidence=cand.confidence)
             if key not in out or out[key].confidence < ent.confidence:
                 out[key] = ent
-    return sorted(out.values(), key=lambda x: (x.start, x.end))
+            log.debug("KEEP %s via %s: [%d:%d] text=%s conf=%.2f", label, how, s, e, fmt_text(text[s:e], 80),
+                      cand.confidence)
+        stats["kept"] += 1
+    entities = sorted(out.values(), key=lambda x: (x.start, x.end))
+    if candidates:
+        dropped = {k: v for k, v in stats.items() if k != "kept"}
+        log.info("alignment: candidates=%d kept=%d dropped=%s", len(candidates), stats["kept"], dropped or 0)
+        if not entities:
+            log.warning("all %d candidates were dropped during alignment (%s); the LLM answered but nothing could be "
+                        "placed in the text. Run with NER_LOG_LEVEL=DEBUG to see each drop and its reason.",
+                        len(candidates), dropped)
+    return entities
 
 
 def resolve_overlaps(entities: list[Entity], profile: Profile) -> list[Entity]:
@@ -89,6 +120,13 @@ def resolve_overlaps(entities: list[Entity], profile: Profile) -> list[Entity]:
     )
     kept: list[Entity] = []
     for ent in ranked:
-        if all(ent.end <= k.start or ent.start >= k.end for k in kept):
+        winner = next((k for k in kept if not (ent.end <= k.start or ent.start >= k.end)), None)
+        if winner is None:
             kept.append(ent)
+        else:
+            log.debug("OVERLAP dropped %s [%d:%d] %s (conf %.2f) in favour of %s [%d:%d] %s (conf %.2f)",
+                      ent.label, ent.start, ent.end, fmt_text(ent.text, 60), ent.confidence,
+                      winner.label, winner.start, winner.end, fmt_text(winner.text, 60), winner.confidence)
+    if len(kept) != len(entities):
+        log.info("overlap resolution: %d -> %d entities", len(entities), len(kept))
     return sorted(kept, key=lambda e: (e.start, e.end))

@@ -2,12 +2,17 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
+import time
 from typing import Callable
 
 from .config import Settings, get_settings
+from .logging_config import fmt_text
 from .models import Candidate
 from .profile_loader import Profile
+
+log = logging.getLogger("ner.llm")
 
 Messages = list[dict[str, str]]
 CompleteFn = Callable[[Messages], str]
@@ -104,10 +109,22 @@ def openai_complete_fn(settings: Settings | None = None) -> CompleteFn:
         kwargs = dict(model=s.llm_model, messages=messages, temperature=s.llm_temperature)
         try:
             resp = client.chat.completions.create(response_format={"type": "json_object"}, **kwargs)
-        except (BadRequestError, UnprocessableEntityError):
+        except (BadRequestError, UnprocessableEntityError) as e:
             # Server rejected response_format (not supported). Timeouts/connection errors are NOT retried here.
+            log.warning("server rejected JSON mode (%s); retrying without response_format", type(e).__name__)
             resp = client.chat.completions.create(**kwargs)
-        return resp.choices[0].message.content or ""
+        choice = resp.choices[0]
+        usage = getattr(resp, "usage", None)
+        log.debug(
+            "completion: finish_reason=%s prompt_tokens=%s completion_tokens=%s",
+            choice.finish_reason,
+            getattr(usage, "prompt_tokens", "?"),
+            getattr(usage, "completion_tokens", "?"),
+        )
+        if choice.finish_reason == "length":
+            log.warning("LLM reply was cut off (finish_reason=length): output is likely invalid/incomplete JSON; "
+                        "use a shorter text/chunk or a model with a larger output limit")
+        return choice.message.content or ""
 
     return complete
 
@@ -125,17 +142,33 @@ class LLMExtractor:
 
     def extract(self, text: str, profile: Profile) -> list[Candidate]:
         messages = build_messages(text, profile)
+        log.debug("prompt built: profile=%s labels=%d prompt_chars=%d text_chars=%d text=%s",
+                  profile.name, len(profile.labels), sum(len(m["content"]) for m in messages), len(text),
+                  fmt_text(text))
         last_err: Exception | None = None
-        for _ in range(self.max_retries + 1):
+        attempts = self.max_retries + 1
+        for attempt in range(1, attempts + 1):
+            t0 = time.perf_counter()
             try:
                 raw = self.complete(messages)
             except Exception as e:  # timeout, connection or HTTP error from the LLM server
+                log.error("LLM request failed after %.1fs (attempt %d/%d): %s: %s",
+                          time.perf_counter() - t0, attempt, attempts, type(e).__name__, e)
                 raise RuntimeError(f"LLM request failed: {type(e).__name__}: {e}") from e
+            dt = time.perf_counter() - t0
+            log.debug("raw LLM reply (attempt %d/%d, %.2fs, %d chars): %s", attempt, attempts, dt, len(raw),
+                      fmt_text(raw, 4000))
             try:
-                return parse_response(raw)
+                candidates = parse_response(raw)
+                log.info("LLM call ok: model=%s latency=%.2fs candidates=%d attempt=%d/%d",
+                         get_settings().llm_model, dt, len(candidates), attempt, attempts)
+                return candidates
             except ValueError as e:
+                log.warning("invalid JSON from LLM (attempt %d/%d, %.2fs): %s | reply=%s", attempt, attempts, dt, e,
+                            fmt_text(raw, 300))
                 last_err = e
                 messages = messages + [
                     {"role": "user", "content": "Your previous reply was not valid. Reply with the JSON object only."}
                 ]
+        log.error("LLM failed to return valid JSON after %d attempts: %s", attempts, last_err)
         raise RuntimeError(f"LLM failed to return valid JSON: {last_err}")

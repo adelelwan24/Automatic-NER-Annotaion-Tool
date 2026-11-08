@@ -14,6 +14,7 @@ A profile is a YAML file::
 """
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from pydantic import BaseModel, Field
 from .config import get_settings
 
 DEFAULT_DIR = Path(__file__).parent / "profiles"
+log = logging.getLogger("ner.profile")
 
 
 _ACRONYMS = {"KSA", "EG", "EU", "US", "UK", "SSN", "CVV", "IMEI", "IBAN", "ID", "VAT", "ORG"}
@@ -99,6 +101,15 @@ def list_profiles() -> list[str]:
 def load_profile(name: str) -> Profile:
     path = _dir() / f"{name}.yaml"
     if not path.is_file() or path.resolve().parent != _dir().resolve():
+        log.warning("profile %r not found in %s", name, _dir())
         raise FileNotFoundError(f"Profile '{name}' not found")
     with path.open(encoding="utf-8") as f:
-        return Profile.model_validate(yaml.safe_load(f))
+        profile = Profile.model_validate(yaml.safe_load(f))
+    ids = {lab.name for lab in profile.labels}
+    unknown = [p for p in profile.priority if p not in ids]
+    if unknown:
+        log.warning("profile %r: priority lists unknown labels %s", name, unknown)
+    if profile.name != name:
+        log.warning("profile file %r declares name %r (the file name is what the API uses)", path.name, profile.name)
+    log.info("profile loaded: %s (%d labels) from %s", name, len(profile.labels), path)
+    return profile

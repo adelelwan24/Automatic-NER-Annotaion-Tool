@@ -12,10 +12,11 @@ medical, legal, financial and custom domains. For how an annotation is produced 
 4. [Profiles](#profiles)
 5. [Output formats and label styles](#output-formats-and-label-styles)
 6. [Errors, timeouts and retries](#errors-timeouts-and-retries)
-7. [Using it as a Python library](#using-it-as-a-python-library)
-8. [Project layout](#project-layout)
-9. [Testing](#testing)
-10. [Operational notes and limitations](#operational-notes-and-limitations)
+7. [Logging and debugging](#logging-and-debugging)
+8. [Using it as a Python library](#using-it-as-a-python-library)
+9. [Project layout](#project-layout)
+10. [Testing](#testing)
+11. [Operational notes and limitations](#operational-notes-and-limitations)
 
 ## Quick start
 
@@ -66,6 +67,10 @@ working directory the service is started from.
 | `NER_LLM_MAX_RETRIES` | `2` | Re-asks when the model's reply is not valid JSON |
 | `NER_MAX_CHUNK_CHARS` | `3000` | Texts longer than this are split on sentence boundaries |
 | `NER_PROFILES_DIR` | built-in `app/profiles` | Folder with your own profile YAML files |
+| `NER_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` (see [Logging](#logging-and-debugging)) |
+| `NER_LOG_FORMAT` | `text` | `text` or `json` (one JSON object per line, for log collectors) |
+| `NER_LOG_FILE` | none | Also write to this file (rotating, 10 MB x 5) |
+| `NER_LOG_TEXT` | `true` | Include input text and raw LLM replies in DEBUG logs. `false` logs only length and a hash |
 
 `.env` holds secrets and is git-ignored. `.env.example` lists every variable.
 
@@ -192,6 +197,76 @@ without it. Timeouts and connection errors are never retried by this fallback.
 A failed call becomes `502` with the reason in `detail`. For long texts the time is per chunk
 (see the pipeline document), so total time grows with text length.
 
+## Logging and debugging
+
+Every step logs under the `ner` namespace. A line looks like:
+
+```
+2026-11-08 15:53:43,124 INFO    [a1b2c3d4] ner.pipeline: annotate done: entities=5 tokens=40 total=7.20s llm=7.15s labels={'PERSON': 1, ...}
+```
+
+`[a1b2c3d4]` is the request ID. Send your own with the `X-Request-ID` header, or let the service create
+one; it is echoed in the response header, so one request can be followed across all log lines.
+
+### Levels
+
+| Level | Use it for | What you see |
+|---|---|---|
+| `ERROR` | alerting | Failed requests: LLM timeout or connection error, invalid JSON after all retries, unhandled exceptions |
+| `WARNING` | production monitoring | Invalid JSON from the LLM (and the retry), reply cut off (`finish_reason=length`), server rejected JSON mode, **all candidates dropped**, **no entities found**, entities that could not be tagged, 4xx responses, profile problems |
+| `INFO` | normal operation (default) | Startup configuration, one line per request, per text (profile, size, chunks, entity counts per label, total and LLM time), per LLM call (latency, candidate count), alignment counts (kept and dropped by reason), overlap resolution counts |
+| `DEBUG` | finding misbehaviour | Everything above plus: the input text, prompt size, the **raw LLM reply**, token usage, every candidate **kept or dropped with the reason**, every overlap decision, per-chunk detail |
+
+### Loggers
+
+| Logger | Step |
+|---|---|
+| `ner.api` | HTTP requests, status codes, durations |
+| `ner.pipeline` | chunking, per-text summary |
+| `ner.llm` | prompt, LLM call, raw reply, JSON retries |
+| `ner.resolve` | candidate alignment, drops, overlap decisions |
+| `ner.tokenize` | BIO tagging checks |
+| `ner.profile` | profile loading and validation |
+
+### Reading the DEBUG output
+
+Drop reasons in `ner.resolve`:
+
+| Message | Meaning | Usual fix |
+|---|---|---|
+| `DROP unknown_label` | The LLM used a label that is not in the profile | Check label names/display names; make the prompt rule stricter |
+| `DROP not_in_text` | The LLM's text is not in the chunk (hallucinated or reworded) | Larger model, lower temperature, clearer "copy exactly" rule |
+| `DROP ambiguous` | The text occurs several times and the context did not pin one down | Names repeated in the text: the model must return a context snippet |
+| `OVERLAP dropped X in favour of Y` | Two spans overlapped; the longer/more confident one won | Adjust label descriptions or the profile `priority` |
+
+Typical investigations:
+
+- **"Nothing was annotated"**: look for `all N candidates were dropped` (the LLM answered but nothing could
+  be placed: see the `DROP` lines) versus `LLM call ok ... candidates=0` (the LLM itself returned nothing:
+  see the `raw LLM reply` line and the profile).
+- **"Request is slow or fails"**: `LLM call ok ... latency=` and the `ERROR` line show whether time went to
+  the LLM; `annotate done ... total= llm=` splits the two.
+- **"Reply was not JSON"**: the `invalid JSON from LLM` warning shows the start of the reply.
+- **"Reply is cut off"**: `finish_reason=length` warning; shorten the text or raise the model's output limit.
+
+### Examples
+
+```bash
+NER_LOG_LEVEL=DEBUG uvicorn app.main:app                      # debug everything
+NER_LOG_LEVEL=WARNING NER_LOG_FILE=logs/ner.log uvicorn ...   # quiet console, file keeps WARNING+ (rotating)
+NER_LOG_FORMAT=json NER_LOG_LEVEL=INFO uvicorn ...            # structured logs for a collector
+NER_LOG_LEVEL=DEBUG NER_LOG_TEXT=false uvicorn ...            # debug without writing text content
+NER_LOG_LEVEL=DEBUG python -m scripts.try_examples            # debug a few sample texts
+```
+
+**Privacy:** the input text and raw LLM replies, which may contain personal data, are logged **only at
+`DEBUG`**. Use `NER_LOG_TEXT=false` when you need DEBUG detail on a system with real data, and do not
+leave DEBUG on in production. INFO and above never contain the text.
+
+### In scripts and library use
+The `ner` loggers are silent unless configured. Call `app.logging_config.setup_logging("DEBUG")` once at
+startup (the API does this itself). `compare_llm_annotator.py` accepts `--log-level DEBUG`.
+
 ## Using it as a Python library
 
 ```python
@@ -218,6 +293,7 @@ one in tests. `my_fn` takes the chat messages and returns the raw reply string.
 app/
   main.py            FastAPI routes
   config.py          NER_* settings
+  logging_config.py  logging setup, request IDs, safe text formatting
   profile_loader.py  profile schema, loading, label ID / display name resolution
   profiles/*.yaml    label definitions per domain
   llm.py             prompt building, LLM call, JSON parsing, retries
@@ -234,7 +310,7 @@ docs/                     this documentation
 ## Testing
 
 ```bash
-pytest                         # mocked LLM, runs in under a second
+pytest                         # mocked LLM, runs in under a second (includes logging tests)
 python -m scripts.try_examples # real LLM, prints entities and latency per example
 ```
 

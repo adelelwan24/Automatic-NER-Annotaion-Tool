@@ -136,6 +136,12 @@ That gives two useful properties:
 
 `label_style` chooses `id` or `display` names at this step only.
 
+## Observability
+Each stage logs under its own logger (`ner.pipeline`, `ner.llm`, `ner.resolve`, `ner.tokenize`), so a problem sample can be
+traced stage by stage: the prompt size and raw LLM reply (stage 3-5), every candidate kept or dropped with its reason
+(stage 6), every overlap decision (stage 7), and BIO tagging checks (stage 8). Run with `NER_LOG_LEVEL=DEBUG` to
+debug; see [SERVICE.md](SERVICE.md#logging-and-debugging) for levels and how to read the output.
+
 ## Standardized output at a glance
 
 | Aspect | Standard |

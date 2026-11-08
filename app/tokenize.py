@@ -1,9 +1,12 @@
 """Unicode-aware tokenizer (English + Arabic) with char offsets, sentence ids and BIO tagging."""
 from __future__ import annotations
 
+import logging
 import re
 
 from .models import Entity, Token
+
+log = logging.getLogger("ner.tokenize")
 
 # Words (letters/digits/marks, joined by inner apostrophes, hyphens, dots/commas between digits)
 # or any single non-space symbol. Arabic diacritics/tatweel are matched via \w + marks.
@@ -52,4 +55,8 @@ def bio_tag(text: str, entities: list[Entity]) -> list[Token]:
             if t.start >= ent.start and t.end <= ent.end:
                 t.label = f"{'B' if first else 'I'}-{ent.label}"
                 first = False
+        if first:
+            log.warning("entity %s [%d:%d] %r covers no token and was not tagged", ent.label, ent.start, ent.end,
+                        ent.text[:60])
+    log.debug("tokenized: %d tokens, %d entities tagged", len(tokens), len(ents))
     return tokens

@@ -37,6 +37,11 @@ Create `app/profiles/<name>.yaml` (or set `NER_PROFILES_DIR`). Each label needs 
 and ideally `display_name`, `description_ar`, `examples`, `negative_examples`. An optional `priority`
 list breaks ties between overlapping spans. See [docs/SERVICE.md](docs/SERVICE.md#profiles).
 
+## Logging
+`NER_LOG_LEVEL` = `DEBUG` | `INFO` (default) | `WARNING` | `ERROR`. DEBUG shows raw LLM replies and every
+candidate kept or dropped with the reason; every line carries a request ID (`X-Request-ID`). Input text is only
+logged at DEBUG (`NER_LOG_TEXT=false` hides it). Details: [docs/SERVICE.md](docs/SERVICE.md#logging-and-debugging).
+
 ## Timeouts
 `NER_LLM_TIMEOUT` (default 500 s per attempt) and `NER_LLM_SDK_RETRIES` (default 1) bound how long a
 request can hang; `NER_LLM_MAX_RETRIES` re-asks when the reply is not valid JSON.
