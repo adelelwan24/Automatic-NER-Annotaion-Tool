@@ -10,7 +10,9 @@ class Settings(BaseSettings):
     llm_api_key: str = "EMPTY"
     llm_model: str = "gpt-4o-mini"
     llm_temperature: float = 0.0
-    llm_max_retries: int = 2
+    llm_max_retries: int = 2  # re-asks when the reply is not valid JSON
+    llm_timeout: float = 500.0  # seconds per request attempt (NER_LLM_TIMEOUT)
+    llm_sdk_retries: int = 1  # retries on timeout/connection/429/5xx (NER_LLM_SDK_RETRIES)
     max_chunk_chars: int = 3000
     profiles_dir: str | None = None
 

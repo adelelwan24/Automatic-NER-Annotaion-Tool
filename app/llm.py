@@ -89,17 +89,23 @@ def parse_response(raw: str) -> list[Candidate]:
 
 
 def openai_complete_fn(settings: Settings | None = None) -> CompleteFn:
-    from openai import OpenAI
+    from openai import BadRequestError, OpenAI, UnprocessableEntityError
 
     s = settings or get_settings()
-    client = OpenAI(base_url=s.llm_base_url, api_key=s.llm_api_key)
+    # timeout is per attempt; the SDK retries timeouts/connection errors/429/5xx `llm_sdk_retries` times.
+    client = OpenAI(
+        base_url=s.llm_base_url,
+        api_key=s.llm_api_key,
+        timeout=s.llm_timeout,
+        max_retries=s.llm_sdk_retries,
+    )
 
     def complete(messages: Messages) -> str:
         kwargs = dict(model=s.llm_model, messages=messages, temperature=s.llm_temperature)
         try:
             resp = client.chat.completions.create(response_format={"type": "json_object"}, **kwargs)
-        except Exception:
-            # Some OpenAI-compatible servers do not support response_format.
+        except (BadRequestError, UnprocessableEntityError):
+            # Server rejected response_format (not supported). Timeouts/connection errors are NOT retried here.
             resp = client.chat.completions.create(**kwargs)
         return resp.choices[0].message.content or ""
 
@@ -122,7 +128,11 @@ class LLMExtractor:
         last_err: Exception | None = None
         for _ in range(self.max_retries + 1):
             try:
-                return parse_response(self.complete(messages))
+                raw = self.complete(messages)
+            except Exception as e:  # timeout, connection or HTTP error from the LLM server
+                raise RuntimeError(f"LLM request failed: {type(e).__name__}: {e}") from e
+            try:
+                return parse_response(raw)
             except ValueError as e:
                 last_err = e
                 messages = messages + [
