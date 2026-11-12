@@ -40,6 +40,46 @@ def chunk_text(text: str, max_chars: int) -> list[tuple[int, str]]:
     return chunks
 
 
+_SEPARATOR_ROW = re.compile(r"^[\s|:\-+]+$")
+
+
+def split_table(text: str, rows_per_chunk: int) -> list[tuple[int, str, str]] | None:
+    """Split a table-like text (header + rows separated by ``|`` or tabs) into row groups.
+
+    Returns ``[(offset, prefix, body)]`` where ``prefix`` is the header (repeated for every group so the model
+    sees the column names) and ``body`` is a contiguous slice of ``text`` starting at ``offset``.
+    Returns None when the text is not table-like or has no more rows than ``rows_per_chunk``.
+    """
+    if rows_per_chunk <= 0:
+        return None
+    lines, pos = [], 0
+    for raw in text.split("\n"):
+        lines.append((pos, raw))
+        pos += len(raw) + 1
+    lines = [(o, l) for o, l in lines if l.strip()]
+    if len(lines) < 3:
+        return None
+    for sep in ("|", "\t"):
+        if sum(1 for _, l in lines if l.count(sep) >= 2) >= 0.8 * len(lines):
+            break
+    else:
+        return None
+    head = [lines[0]]
+    rest = lines[1:]
+    if rest and _SEPARATOR_ROW.match(rest[0][1]):  # markdown-style |---|---| line
+        head.append(rest[0])
+        rest = rest[1:]
+    if len(rest) <= rows_per_chunk:
+        return None
+    prefix = "\n".join(l for _, l in head) + "\n"
+    out = []
+    for i in range(0, len(rest), rows_per_chunk):
+        group = rest[i:i + rows_per_chunk]
+        start, end = group[0][0], group[-1][0] + len(group[-1][1])
+        out.append((start, prefix, text[start:end]))
+    return out
+
+
 def annotate(
     text: str,
     profile: Profile,
@@ -49,28 +89,40 @@ def annotate(
     extractor = extractor or LLMExtractor()
     limit = max_chunk_chars or get_settings().max_chunk_chars
     t_start = time.perf_counter()
-    chunks = chunk_text(text, limit)
+    table = split_table(text, get_settings().table_rows_per_chunk)
+    if table is not None:
+        pieces = table  # (offset, header prefix, body)
+        log.info("table-like input: split into %d row groups of <=%d rows (header repeated in each call)",
+                 len(pieces), get_settings().table_rows_per_chunk)
+    else:
+        pieces = [(off, "", c) for off, c in chunk_text(text, limit)]
     log.info("annotate start: profile=%s labels=%d chars=%d chunks=%d", profile.name, len(profile.labels),
-             len(text), len(chunks))
+             len(text), len(pieces))
     log.debug("input text: %s", fmt_text(text, 500))
-    if len(chunks) > 1:
+    if table is None and len(pieces) > 1:
         log.info("text split into %d chunks (limit %d chars); entities spanning a chunk border can be missed",
-                 len(chunks), limit)
+                 len(pieces), limit)
 
     entities: list[Entity] = []
     llm_time = 0.0
-    for n, (offset, chunk) in enumerate(chunks, 1):
-        if not chunk.strip():
-            log.debug("chunk %d/%d skipped (blank)", n, len(chunks))
+    for n, (offset, prefix, body) in enumerate(pieces, 1):
+        if not body.strip():
+            log.debug("chunk %d/%d skipped (blank)", n, len(pieces))
             continue
-        log.debug("chunk %d/%d: offset=%d chars=%d", n, len(chunks), offset, len(chunk))
+        chunk = prefix + body
+        log.debug("chunk %d/%d: offset=%d chars=%d header_chars=%d", n, len(pieces), offset, len(body), len(prefix))
         t0 = time.perf_counter()
         cands = extractor.extract(chunk, profile)
+        verify = (lambda items, c=chunk: extractor.disambiguate(c, items, profile)) if hasattr(extractor, "disambiguate") else None
+        found = align(chunk, cands, profile, disambiguate=verify)
         llm_time += time.perf_counter() - t0
-        found = align(chunk, cands, profile)
+        shift = offset - len(prefix)
         for e in found:
-            entities.append(e.model_copy(update={"start": e.start + offset, "end": e.end + offset}))
-        log.debug("chunk %d/%d: %d candidates -> %d entities", n, len(chunks), len(cands), len(found))
+            if e.start < len(prefix):  # entity inside the repeated header: not part of this body
+                log.debug("ignored %s in repeated header: %s", e.label, fmt_text(e.text, 60))
+                continue
+            entities.append(e.model_copy(update={"start": e.start + shift, "end": e.end + shift}))
+        log.debug("chunk %d/%d: %d candidates -> %d entities", n, len(pieces), len(cands), len(found))
 
     entities = resolve_overlaps(entities, profile)
     tokens = bio_tag(text, entities)

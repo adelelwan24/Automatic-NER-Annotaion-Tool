@@ -13,7 +13,9 @@ class Settings(BaseSettings):
     llm_max_retries: int = 2  # re-asks when the reply is not valid JSON
     llm_timeout: float = 500.0  # seconds per request attempt (NER_LLM_TIMEOUT)
     llm_sdk_retries: int = 1  # retries on timeout/connection/429/5xx (NER_LLM_SDK_RETRIES)
+    llm_max_tokens: int = 4096  # cap on reply tokens, 0 = no cap (NER_LLM_MAX_TOKENS)
     max_chunk_chars: int = 3000
+    table_rows_per_chunk: int = 2  # table-like inputs (| or tab separated) are split into this many rows per call; 0 = off
     profiles_dir: str | None = None
 
     log_level: str = "INFO"  # DEBUG | INFO | WARNING | ERROR (NER_LOG_LEVEL)

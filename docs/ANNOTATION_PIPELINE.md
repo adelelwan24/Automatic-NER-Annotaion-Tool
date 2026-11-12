@@ -38,6 +38,12 @@ Texts up to `NER_MAX_CHUNK_CHARS` (3000) go in one call. Longer texts are split 
 sentence longer than the limit stays whole. Each chunk is annotated independently and its offsets
 are shifted back into the full text.
 
+**Table-like input** (lines separated by `|` or tabs, header plus rows) is split differently: into groups of
+`NER_TABLE_ROWS_PER_CHUNK` rows (default 2), with the header line repeated in every call so the model still sees
+the column names. Each call then has few entities, so it stays fast and well inside the timeout. Offsets are
+mapped back to the original text, and anything the model reports inside the repeated header is ignored.
+Set it to `0` to turn this off.
+
 ### 3. Prompt (`llm.build_messages`)
 A fixed system prompt plus a user message containing:
 - the label block: `ID ("Display Name"): description`, Arabic description, positive examples and
@@ -48,15 +54,23 @@ The system prompt tells the model to:
 - extract only entities that match a definition **in context** and ignore look-alikes
   (the "single room" rule);
 - copy `text` exactly from the input;
-- return a `context` snippet (an exact substring with a few words either side) that identifies the
-  occurrence;
-- give a `confidence` from 0 to 1;
-- answer with JSON only: `{"entities": [{"text", "label", "context", "confidence"}]}`.
+- list each distinct string once per label and keep the answer compact: `{"entities": [{"text", "label"}]}`;
+- add a `context` snippet **only** when the same string occurs more than once and just some occurrences are
+  entities, and then at most 40 characters (never whole sentences or table rows);
+- optionally give a `confidence` from 0 to 1.
+
+Keeping the reply short matters: generation time is proportional to the number of output tokens, and copying long
+context for every entity was the main cause of timeouts on records with many entities.
 
 ### 4. LLM call (`llm.openai_complete_fn`)
-An OpenAI-compatible chat completion in JSON mode, temperature 0. If the server rejects JSON mode
-the call is repeated once without it. Timeouts and retry behavior are described in
-[SERVICE.md](SERVICE.md#errors-timeouts-and-retries).
+An OpenAI-compatible chat completion in JSON mode, temperature 0, capped at `NER_LLM_MAX_TOKENS` (4096) reply
+tokens. If the server rejects JSON mode the call is repeated once without it. Timeouts and retry behavior are
+described in [SERVICE.md](SERVICE.md#errors-timeouts-and-retries).
+
+If the reply hits the token cap (`finish_reason=length`) the complete entity objects before the cut are
+**salvaged** and the rest is lost (a warning is logged). If nothing can be salvaged the request fails immediately
+instead of retrying the same too-long request. A reply that is very large compared with the text (for example
+copied context) logs a warning.
 
 ### 5. Parsing (`llm.parse_response`)
 Tolerates Markdown code fences and text around the JSON. Items without `text` or `label` are skipped,
@@ -71,20 +85,25 @@ For every candidate:
    case- and whitespace-insensitive). Inside it the entity text is found preferring whole-word matches
    (so `single` does not match inside `singleton`). Every place the context occurs is annotated.
 3. **Fallback.** If the context is missing or not found, the entity text is accepted only if it occurs
-   exactly **once** in the chunk. If it occurs several times the candidate is dropped, because the
-   intended occurrence cannot be known.
-4. **Deduplicate.** Identical `(start, end, label)` spans are merged, keeping the higher confidence.
+   exactly **once** in the chunk.
+4. **Disambiguation.** If the text occurs **several times** and there is no usable context, the occurrence the
+   model meant is unknown. All such candidates of the chunk are verified in **one extra, short LLM call**: each
+   repeated string is shown with its numbered occurrences and surrounding text, and the model returns which
+   occurrences truly are entities of that label. The reply is tiny, so this is cheap. If that call fails, the
+   ambiguous candidates are dropped (never a crash).
+5. **Deduplicate.** Identical `(start, end, label)` spans are merged, keeping the higher confidence.
 
 This is what makes the following work:
 
 > "She is single. Please book a single room."
-> The model returns `single` with context `She is single.` Only the first occurrence is annotated;
-> the `single` in "single room" is never offered, and even if it were, it would not match the context.
+> The model returns `single` (with or without a context). If it gives the context `She is single.` only the first
+> occurrence is annotated. If it gives no context, the disambiguation call is shown both occurrences
+> (`She is <<<single>>>.` and `book a <<<single>>> room.`) and accepts only the first.
 
 What gets dropped (and why it is safe):
 - text the model hallucinated (not present in the chunk);
 - labels outside the profile;
-- ambiguous repeats with no usable context.
+- ambiguous repeats the disambiguation call could not confirm (or when that call failed).
 
 ### 7. Overlap resolution (`resolve.resolve_overlaps`)
 After all chunks are merged, spans that overlap are reduced to a non-overlapping set. Preference order:

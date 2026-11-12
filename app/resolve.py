@@ -4,12 +4,16 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
+from typing import Callable
 
 from .logging_config import fmt_text
 from .models import Candidate, Entity
 from .profile_loader import Profile, normalize_label
 
 log = logging.getLogger("ner.resolve")
+
+MAX_OCCURRENCES = 40  # repeated strings sent to the disambiguation call
+Disambiguator = Callable[[list[dict]], "dict[int, list[int]] | None"]
 
 
 def _find_all(hay: str, needle: str, bounded: bool = True) -> list[int]:
@@ -73,14 +77,39 @@ def locate_ex(text: str, cand: Candidate) -> tuple[list[tuple[int, int]], str]:
     return [], "ambiguous" if loose else "not_in_text"
 
 
+def occurrences(text: str, needle: str) -> list[tuple[int, int]]:
+    """All places a string occurs (whole-word first, then case/whitespace-insensitive)."""
+    idxs = _find_all(text, needle)
+    if idxs:
+        return [(i, i + len(needle)) for i in idxs]
+    return _loose_find(text, needle)
+
+
 def locate(text: str, cand: Candidate) -> list[tuple[int, int]]:
     return locate_ex(text, cand)[0]
 
 
-def align(text: str, candidates: list[Candidate], profile: Profile) -> list[Entity]:
+def align(text: str, candidates: list[Candidate], profile: Profile,
+          disambiguate: Disambiguator | None = None) -> list[Entity]:
+    """Turn LLM candidates into entities with exact offsets.
+
+    Candidates whose text occurs several times and that carry no usable context are *ambiguous*. If
+    ``disambiguate`` is given they are verified in one batched call (it receives items
+    ``{"id", "label", "text", "spans"}`` and returns ``{id: [1-based occurrence numbers]}``); otherwise,
+    or if that call fails, they are dropped.
+    """
     lookup = profile.label_lookup()
     out: dict[tuple[int, int, str], Entity] = {}
     stats: Counter = Counter()
+    pending: dict[tuple[str, str], dict] = {}
+
+    def add(label: str, s: int, e: int, how: str, conf: float) -> None:
+        key = (s, e, label)
+        ent = Entity(start=s, end=e, label=label, text=text[s:e], confidence=conf)
+        if key not in out or out[key].confidence < ent.confidence:
+            out[key] = ent
+        log.debug("KEEP %s via %s: [%d:%d] text=%s conf=%.2f", label, how, s, e, fmt_text(text[s:e], 80), conf)
+
     for cand in candidates:
         label = lookup.get(normalize_label(cand.label))  # accepts ID or display name
         if label is None:
@@ -88,23 +117,55 @@ def align(text: str, candidates: list[Candidate], profile: Profile) -> list[Enti
             log.debug("DROP unknown_label: label=%r text=%s", cand.label, fmt_text(cand.text, 80))
             continue
         spans, how = locate_ex(text, cand)
-        if not spans:
-            stats[how] += 1
-            log.debug("DROP %s: label=%s text=%s context=%s", how, label, fmt_text(cand.text, 80),
-                      fmt_text(cand.context, 120))
+        if spans:
+            for s, e in spans:
+                add(label, s, e, how, cand.confidence)
+            stats["kept"] += 1
             continue
-        for s, e in spans:
-            key = (s, e, label)
-            ent = Entity(start=s, end=e, label=label, text=text[s:e], confidence=cand.confidence)
-            if key not in out or out[key].confidence < ent.confidence:
-                out[key] = ent
-            log.debug("KEEP %s via %s: [%d:%d] text=%s conf=%.2f", label, how, s, e, fmt_text(text[s:e], 80),
-                      cand.confidence)
-        stats["kept"] += 1
+        if how == "ambiguous" and disambiguate is not None:
+            occ = occurrences(text, cand.text)
+            if len(occ) > 1:
+                item = pending.setdefault((label, cand.text), {"id": len(pending), "label": label, "text": cand.text,
+                                                              "spans": occ[:MAX_OCCURRENCES], "confidence": 0.0})
+                item["confidence"] = max(item["confidence"], cand.confidence)
+                if len(occ) > MAX_OCCURRENCES:
+                    log.warning("%r occurs %d times; only the first %d are checked", cand.text[:40], len(occ),
+                                MAX_OCCURRENCES)
+                continue
+        stats[how] += 1
+        log.debug("DROP %s: label=%s text=%s context=%s", how, label, fmt_text(cand.text, 80),
+                  fmt_text(cand.context, 120))
+
+    if pending:
+        log.info("disambiguating %d repeated strings (%d occurrences)", len(pending),
+                 sum(len(i["spans"]) for i in pending.values()))
+        try:
+            answer = disambiguate(list(pending.values()))  # type: ignore[misc]
+        except Exception as e:  # never let a verification failure break the annotation
+            log.warning("disambiguation raised %s: %s", type(e).__name__, e)
+            answer = None
+        for item in pending.values():
+            chosen = answer.get(item["id"]) if answer else None
+            if chosen is None:
+                stats["ambiguous"] += 1
+                log.debug("DROP ambiguous: label=%s text=%s (disambiguation unavailable)", item["label"],
+                          fmt_text(item["text"], 80))
+                continue
+            picks = [item["spans"][n - 1] for n in chosen if 1 <= n <= len(item["spans"])]
+            if not picks:
+                stats["rejected_by_disambiguation"] += 1
+                log.debug("DROP rejected_by_disambiguation: label=%s text=%s", item["label"], fmt_text(item["text"], 80))
+                continue
+            for s, e in picks:
+                add(item["label"], s, e, "disambiguation", item["confidence"])
+            stats["kept"] += 1
+            stats["disambiguated"] += 1
+
     entities = sorted(out.values(), key=lambda x: (x.start, x.end))
     if candidates:
-        dropped = {k: v for k, v in stats.items() if k != "kept"}
-        log.info("alignment: candidates=%d kept=%d dropped=%s", len(candidates), stats["kept"], dropped or 0)
+        dropped = {k: v for k, v in stats.items() if k not in ("kept", "disambiguated")}
+        log.info("alignment: candidates=%d kept=%d (via disambiguation: %d) dropped=%s", len(candidates),
+                 stats["kept"], stats["disambiguated"], dropped or 0)
         if not entities:
             log.warning("all %d candidates were dropped during alignment (%s); the LLM answered but nothing could be "
                         "placed in the text. Run with NER_LOG_LEVEL=DEBUG to see each drop and its reason.",

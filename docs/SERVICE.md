@@ -65,7 +65,9 @@ working directory the service is started from.
 | `NER_LLM_TIMEOUT` | `500` | Seconds to wait for one request attempt |
 | `NER_LLM_SDK_RETRIES` | `1` | Retries on timeout, connection error, 429 and 5xx |
 | `NER_LLM_MAX_RETRIES` | `2` | Re-asks when the model's reply is not valid JSON |
+| `NER_LLM_MAX_TOKENS` | `4096` | Cap on reply tokens (`0` = no cap). Cut-off replies are salvaged, see below |
 | `NER_MAX_CHUNK_CHARS` | `3000` | Texts longer than this are split on sentence boundaries |
+| `NER_TABLE_ROWS_PER_CHUNK` | `2` | Table-like input (pipe or tab separated) is sent in groups of this many rows, header repeated. `0` = off |
 | `NER_PROFILES_DIR` | built-in `app/profiles` | Folder with your own profile YAML files |
 | `NER_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` (see [Logging](#logging-and-debugging)) |
 | `NER_LOG_FORMAT` | `text` | `text` or `json` (one JSON object per line, for log collectors) |
@@ -190,6 +192,14 @@ There are three independent layers:
    are retried. Worst case for one LLM call is therefore about `2 x NER_LLM_TIMEOUT`.
 3. **Invalid JSON retries**: `NER_LLM_MAX_RETRIES` (2). If the reply is not valid JSON the model is
    asked again. Each re-ask is a full new call.
+
+If a reply is cut off by `NER_LLM_MAX_TOKENS` (`finish_reason=length`), the complete entities before the cut are
+kept and a warning is logged; if none are complete the request fails at once (a retry would hit the same limit).
+
+**Why timeouts happen and how the pipeline avoids them:** generation time grows with the number of reply tokens.
+The reply is kept small (`text` + `label` per entity; a short `context` only for repeated strings; repeated strings
+are verified in one separate short call) and table-like inputs are split into row groups. On a slow server
+(about 5 tokens per second) a record with 25 entities used to produce a 4,400-token reply and take about 15 minutes.
 
 If the server rejects JSON mode (`response_format`) with a 400/422, the call is repeated once
 without it. Timeouts and connection errors are never retried by this fallback.
