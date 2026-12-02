@@ -11,6 +11,8 @@ spaCy and Label Studio.
 - [docs/SERVICE.md](docs/SERVICE.md): configuration, API reference, profiles, errors and timeouts, limitations.
 - [docs/ANNOTATION_PIPELINE.md](docs/ANNOTATION_PIPELINE.md): how a text becomes an annotation, conflict
   resolution, output standard, evaluation workflow.
+- [docs/FORMATS.md](docs/FORMATS.md): the canonical annotation and the CoNLL, JSON spans, spaCy and
+  Label Studio outputs, with one shared example.
 
 ## Run
 ```

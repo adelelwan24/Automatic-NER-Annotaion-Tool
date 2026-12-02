@@ -171,6 +171,7 @@ as input everywhere (`labels`, and in the LLM's answers). Output uses display na
 ## Output formats and label styles
 
 All formats are generated from the canonical annotation, so they always agree with each other.
+Worked examples of each format are in [FORMATS.md](FORMATS.md).
 
 | `format` | Shape |
 |---|---|

@@ -148,6 +148,8 @@ This is the single source of truth. It stores label IDs, token offsets, BIO tags
 ID-to-display-name map. Nothing else is stored.
 
 ### 10. Conversion (`formats.py`)
+
+Worked examples of each output are in [FORMATS.md](FORMATS.md).
 Every output format is rebuilt from the BIO tags of the canonical annotation (`tokens_to_entities`).
 That gives two useful properties:
 - **Automatic format changes later.** Add a converter function and register it; no pipeline change.

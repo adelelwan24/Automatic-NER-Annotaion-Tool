@@ -20,7 +20,7 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"  # DEBUG | INFO | WARNING | ERROR (NER_LOG_LEVEL)
     log_format: str = "text"  # text | json (NER_LOG_FORMAT)
-    log_file: str | None = None  # also write to this file, rotating 10 MB x 5 (NER_LOG_FILE)
+    log_file: str | None = "logs\ner-logs.log"  # also write to this file, rotating 10 MB x 5 (NER_LOG_FILE)
     log_text: bool = True  # include input text / raw LLM replies in DEBUG logs (NER_LOG_TEXT)
 
 
